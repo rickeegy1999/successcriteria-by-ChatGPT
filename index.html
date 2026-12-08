@@ -45,20 +45,23 @@
   .criteria:last-child { margin-bottom:0; }
   .criteria strong { font-weight:800; }
   .blank { display:inline-block; white-space:nowrap; vertical-align:baseline; border-bottom:1.2px solid #111; height:.95em; margin:0 .04em; }
+  /* Continuous blanks are ordinary inline fragments. Em spaces provide wrap
+     opportunities, so the underline uses the remaining room on each line. */
+  .blank-continuous { display:inline; white-space:normal; border-bottom:1.2px solid #111; box-decoration-break:clone; -webkit-box-decoration-break:clone; }
+  .blank-continuous::after { content:""; }
   .empty-note { color:#777; font-size:12px; text-align:center; padding:28px 12px; }
   .small-note { color:#666; font-size:12px; margin-top:10px; line-height:1.4; }
   @media (max-width:850px) { .workspace { grid-template-columns:1fr; } .preview-wrap { padding:8px; } #printArea { transform-origin:top left; } }
   @media print {
     @page { size:A4 portrait; margin:0; }
-    body { background:white; }
-    .app, .panel, .preview-wrap { margin:0; padding:0; border:0; border-radius:0; box-shadow:none; background:white; }
+    html, body { width:210mm; height:297mm; margin:0 !important; padding:0 !important; background:white !important; }
+    .app, .workspace, .panel, .preview-wrap { display:block !important; width:210mm !important; margin:0 !important; padding:0 !important; border:0 !important; border-radius:0 !important; box-shadow:none !important; background:white !important; overflow:visible !important; }
     .app > h1, .intro, .workspace > .panel:first-child, .preview-top, .small-note { display:none !important; }
-    .workspace { display:block; }
-    .workspace > .panel:last-child { padding:0; }
-    #printArea { width:210mm; height:297mm; min-height:297mm; padding:12mm; margin:0; box-shadow:none; print-color-adjust:exact; -webkit-print-color-adjust:exact; }
+    .workspace > .panel:last-child { display:block !important; }
+    #printArea { width:210mm !important; height:297mm !important; min-height:297mm !important; max-height:297mm !important; padding:12mm !important; margin:0 !important; box-sizing:border-box !important; box-shadow:none !important; overflow:hidden !important; print-color-adjust:exact; -webkit-print-color-adjust:exact; }
+    .slip { break-inside:avoid; page-break-inside:avoid; }
   }
 </style>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/docx@8.5.0/build/index.umd.js"></script>
 </head>
 <body>
@@ -80,7 +83,7 @@ Identify and name acute-angled and obtuse-angled triangles</textarea>
         <button class="mode-btn active" id="boldMode" type="button">Select words to bold</button>
         <button class="mode-btn" id="blankMode" type="button">Select words to blank</button>
       </div>
-      <div class="hint">Choose a mode, then click any word below. You can select several words. Click a selected word again to undo it. Blank words stay together and can wrap only at word boundaries.</div>
+      <div class="hint">Choose a mode, then click words below. Select several words if needed; click again to undo. Use the blank style setting below to decide whether selected words form one continuous blank or separate blanks.</div>
       <div id="tokenEditors" class="criteria-list"></div>
       <div class="toolbar">
         <button class="action-btn" id="clearFormatting" type="button">Clear formatting</button>
@@ -95,11 +98,12 @@ Identify and name acute-angled and obtuse-angled triangles</textarea>
         <div><label for="fontSize">Body font size</label><select id="fontSize"><option value="11.7" selected>Approx. 12 pt</option><option value="10.5">Approx. 10.5 pt</option><option value="12.5">Approx. 12.5 pt</option><option value="13.5">Approx. 13.5 pt</option></select></div>
       </div>
       <div><label for="lineSpacing">Space between criteria</label><select id="lineSpacing"><option value="2">Compact</option><option value="3.5" selected>Normal</option><option value="5">Spacious</option><option value="7">Extra spacious</option></select><div class="hint">Controls the gap after each complete criterion.</div></div>
+      <div><label for="blankStyle">Blank style</label><select id="blankStyle"><option value="continuous" selected>Continuous blank (can continue onto next line)</option><option value="word">One blank per word (each blank moves as a whole)</option></select><div class="hint">Continuous blanks use the remaining space on the current line before continuing underneath. One blank per word keeps each individual blank together.</div></div>
       <div><label for="textLineSpacing">Spacing between lines</label><select id="textLineSpacing"><option value="1.25">Compact</option><option value="1.5" selected>Normal</option><option value="1.75">Spacious</option><option value="2">Extra spacious</option></select><div class="hint">Adds vertical writing room between wrapped lines within every criterion.</div></div>
       <div class="hint">The default is 10 slips per A4 page (2 columns × 5 rows), matching the example. If you add many criteria or use larger text, check the preview before printing.</div>
       <div class="toolbar">
         <button class="action-btn primary" id="previewBtn" type="button">Preview</button>
-        <button class="action-btn" id="pdfBtn" type="button">Download PDF</button>
+        <button class="action-btn" id="pdfBtn" type="button">Print / Save as PDF</button>
         <button class="action-btn" id="wordBtn" type="button">Generate Word</button>
       </div>
     </section>
@@ -107,7 +111,7 @@ Identify and name acute-angled and obtuse-angled triangles</textarea>
     <section class="panel">
       <div class="preview-top"><h2>Preview</h2><span class="hint">A4 · Portrait</span></div>
       <div class="preview-wrap"><div id="printArea" aria-label="Printable success criteria preview"></div></div>
-      <p class="small-note">PDF downloads directly. Word downloads as a genuine editable .docx file with a table layout. Internet access is needed for the export libraries to load.</p>
+      <p class="small-note">On iPad, tap Print / Save as PDF, then use the iOS print preview to open the PDF and Share or Save to Files. Word export creates an editable .docx file. Internet access is needed for the Word export library.</p>
     </section>
   </div>
 </div>
@@ -149,25 +153,27 @@ Identify and name acute-angled and obtuse-angled triangles</textarea>
   }
   function htmlEscape(s) { return s.replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
   function criterionHTML(tokens) {
-    // Consecutive selected words are combined into one continuous, non-breaking blank.
     let out = '';
+    const blankStyle = $('blankStyle').value;
     for (let i = 0; i < tokens.length;) {
       const t = tokens[i];
       if (/^\s+$/.test(t.text)) { out += ' '; i++; continue; }
       if (t.blank) {
         let phrase = t.text, j = i + 1;
-        while (j < tokens.length) {
-          if (/^\s+$/.test(tokens[j].text) && j + 1 < tokens.length && tokens[j+1].blank) {
-            phrase += ' ' + tokens[j+1].text; j += 2;
-          } else break;
+        while (j < tokens.length && /^\s+$/.test(tokens[j].text) && j + 1 < tokens.length && tokens[j+1].blank) {
+          phrase += ' ' + tokens[j+1].text; j += 2;
         }
-        // Render each blanked word separately. This lets the browser wrap
-        // between words instead of moving one long blank to the next line.
-        const blankWords = phrase.split(' ');
-        out += blankWords.map(word => {
-          const width = Math.max(2, word.length * 1.05);
-          return `<span class="blank" style="width:${width}em" aria-label="blank"></span>`;
-        }).join(' ');
+        if (blankStyle === 'continuous') {
+          // Em spaces are break opportunities. Unlike inline-block, this can
+          // occupy the end of the current line and continue on the next line.
+          const units = Math.max(3, Math.ceil(phrase.length * 1.05));
+          out += `<span class="blank-continuous" aria-label="blank">${'\u2003'.repeat(units)}</span>`;
+        } else {
+          out += phrase.split(' ').map(word => {
+            const width = Math.max(2, word.length * 1.05);
+            return `<span class="blank" style="width:${width}em" aria-label="blank"></span>`;
+          }).join(' ');
+        }
         i = j;
       } else {
         const text = htmlEscape(t.text);
@@ -199,26 +205,16 @@ Identify and name acute-angled and obtuse-angled triangles</textarea>
   $('boldMode').addEventListener('click',()=>setMode('bold'));
   $('blankMode').addEventListener('click',()=>setMode('blank'));
   $('criteriaInput').addEventListener('input',syncLines);
-  ['topic','columns','rows','fontSize','lineSpacing','textLineSpacing'].forEach(id => $(id).addEventListener('input',renderPreview));
+  ['topic','columns','rows','fontSize','lineSpacing','textLineSpacing','blankStyle'].forEach(id => $(id).addEventListener('input',renderPreview));
   $('clearFormatting').addEventListener('click',()=>{ state.marks=state.marks.map(a=>a.map(t=>({...t,bold:false,blank:false}))); renderEditors();renderPreview(); });
   $('resetExample').addEventListener('click',()=>{ $('topic').value='Properties of Triangles'; $('criteriaInput').value=sample.join('\n'); syncLines(); });
   $('previewBtn').addEventListener('click',renderPreview);
-  $('pdfBtn').addEventListener('click', async () => {
+  $('pdfBtn').addEventListener('click', () => {
     if (!state.lines.length) { alert('Please enter at least one success criterion.'); return; }
-    if (!window.html2pdf) { alert('The PDF export library could not load. Please check your internet connection and try again.'); return; }
     renderPreview();
-    const area = $('printArea');
-    const options = {
-      margin: 0, filename: (($('topic').value.trim() || 'success-criteria').replace(/[^a-z0-9-_]+/gi,'_')) + '.pdf',
-      image: { type: 'jpeg', quality: 0.98 },
-      html2canvas: { scale: 2, useCORS: true, backgroundColor: '#ffffff' },
-      jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
-      pagebreak: { mode: ['css', 'legacy'] }
-    };
-    const old = $('pdfBtn').textContent; $('pdfBtn').disabled = true; $('pdfBtn').textContent = 'Creating PDF…';
-    try { await window.html2pdf().set(options).from(area).save(); }
-    catch (e) { console.error(e); alert('PDF could not be created. Please try again.'); }
-    finally { $('pdfBtn').disabled = false; $('pdfBtn').textContent = old; }
+    // Use the browser's native print engine instead of html2pdf's canvas
+    // screenshot. This avoids canvas clipping and works with iPadOS printing.
+    window.print();
   });
 
   async function makeWordDocument() {
@@ -240,10 +236,14 @@ Identify and name acute-angled and obtuse-angled triangles</textarea>
         if (t.blank) {
           let phrase=t.text, j=i+1;
           while(j<tokens.length && /^\s+$/.test(tokens[j].text) && j+1<tokens.length && tokens[j+1].blank) { phrase += ' '+tokens[j+1].text; j+=2; }
-          phrase.split(' ').forEach((word, index) => {
-            if (index) runs.push(new TextRun({ text:' ' }));
-            runs.push(new TextRun({ text: '\u00a0'.repeat(Math.max(3, Math.ceil(word.length*2))), underline: { color:'111111' }, size:Math.round(bodySize*2) }));
-          });
+          if ($('blankStyle').value === 'continuous') {
+            runs.push(new TextRun({ text: '\u2003'.repeat(Math.max(3, Math.ceil(phrase.length * 1.05))), underline: { color:'111111' }, size:Math.round(bodySize*2) }));
+          } else {
+            phrase.split(' ').forEach((word, index) => {
+              if (index) runs.push(new TextRun({ text:' ' }));
+              runs.push(new TextRun({ text: '\u00a0'.repeat(Math.max(3, Math.ceil(word.length*2))), underline: { color:'111111' }, size:Math.round(bodySize*2) }));
+            });
+          }
           i=j;
         } else { runs.push(new TextRun({text:t.text, bold:t.bold, size:Math.round(bodySize*2)})); i++; }
       }
