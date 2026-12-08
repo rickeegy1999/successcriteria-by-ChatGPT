@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Success Criteria Slip Maker</title>
+<style>
+  :root { --ink:#171717; --muted:#626262; --line:#222; --panel:#f5f6f8; --accent:#245c83; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:#eef1f4; color:var(--ink); font-family:Arial, Helvetica, sans-serif; }
+  .app { max-width:1200px; margin:0 auto; padding:24px; }
+  h1 { margin:0 0 6px; font-size:27px; }
+  .intro { color:#555; margin:0 0 22px; line-height:1.45; }
+  .workspace { display:grid; grid-template-columns:minmax(320px, 430px) minmax(0,1fr); gap:22px; align-items:start; }
+  .panel { background:white; border:1px solid #d6dbe0; border-radius:12px; padding:18px; box-shadow:0 2px 8px #17212b0b; }
+  .panel h2 { font-size:17px; margin:0 0 14px; }
+  label { display:block; font-weight:700; font-size:13px; margin:13px 0 6px; }
+  input[type=text], textarea, select { width:100%; border:1px solid #c8cdd2; border-radius:7px; padding:10px 11px; font:14px Arial,sans-serif; background:#fff; color:#171717; }
+  textarea { min-height:104px; resize:vertical; line-height:1.45; }
+  .hint { color:#666; font-size:12px; line-height:1.4; margin-top:5px; }
+  .criteria-list { display:flex; flex-direction:column; gap:10px; margin-top:8px; }
+  .criterion-editor { border:1px solid #d8dde2; border-radius:8px; padding:10px; }
+  .criterion-head { display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:8px; font-size:12px; font-weight:700; color:#555; }
+  .tokens { display:flex; flex-wrap:wrap; gap:5px; line-height:1.8; }
+  .token { border:1px solid #cbd2d8; border-radius:5px; padding:3px 6px; background:#fff; color:#222; cursor:pointer; font-size:13px; }
+  .token.bold-on { font-weight:800; background:#e8f2fa; border-color:#6d9cbd; }
+  .token.blank-on { background:#fff1d9; border-color:#d5a34c; text-decoration:underline; text-decoration-style:dotted; }
+  .token.bold-on.blank-on { background:#e9e4fa; border-color:#9482c9; }
+  .mode-row { display:flex; flex-wrap:wrap; gap:7px; margin:10px 0 2px; }
+  .mode-btn, .action-btn { border:1px solid #c7cdd3; background:#fff; border-radius:7px; padding:8px 11px; font-weight:700; cursor:pointer; font-size:13px; }
+  .mode-btn.active { color:#fff; background:var(--accent); border-color:var(--accent); }
+  .action-btn.primary { background:#245c83; border-color:#245c83; color:white; }
+  .action-btn:disabled { opacity:.45; cursor:not-allowed; }
+  .toolbar { display:flex; flex-wrap:wrap; gap:8px; margin-top:16px; }
+  .settings { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  .settings label { margin-top:10px; }
+  .preview-top { display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:12px; }
+  .preview-top h2 { margin:0; }
+  .preview-wrap { background:#dfe3e7; border-radius:9px; padding:16px; overflow:auto; }
+  #printArea { width:210mm; min-height:297mm; background:white; margin:0 auto; padding:12mm; display:grid; grid-template-columns:1fr 1fr; grid-template-rows:repeat(5, 1fr); gap:0 4mm; box-shadow:0 2px 12px #0002; }
+  .slip { border:1px solid #111; padding:2.2mm 2.5mm; min-width:0; overflow:hidden; display:flex; flex-direction:column; }
+  .slip-title { font-family:"Comic Sans MS","Chalkboard SE","Comic Neue",cursive; font-size:15.5pt; font-weight:700; line-height:1.12; margin:0 0 1.2mm; }
+  .i-can { font-size:12.5pt; font-weight:700; margin:0 0 3mm; }
+  .criteria { font-size:11.7pt; line-height:var(--text-line-height,1.5); margin:0 0 var(--criteria-gap,3.5mm); overflow-wrap:normal; }
+  .criteria:last-child { margin-bottom:0; }
+  .criteria strong { font-weight:800; }
+  .blank { display:inline-block; white-space:nowrap; vertical-align:baseline; border-bottom:1.2px solid #111; height:.95em; margin:0 .04em; }
+  .empty-note { color:#777; font-size:12px; text-align:center; padding:28px 12px; }
+  .small-note { color:#666; font-size:12px; margin-top:10px; line-height:1.4; }
+  @media (max-width:850px) { .workspace { grid-template-columns:1fr; } .preview-wrap { padding:8px; } #printArea { transform-origin:top left; } }
+  @media print {
+    @page { size:A4 portrait; margin:0; }
+    body { background:white; }
+    .app, .panel, .preview-wrap { margin:0; padding:0; border:0; border-radius:0; box-shadow:none; background:white; }
+    .app > h1, .intro, .workspace > .panel:first-child, .preview-top, .small-note { display:none !important; }
+    .workspace { display:block; }
+    .workspace > .panel:last-child { padding:0; }
+    #printArea { width:210mm; height:297mm; min-height:297mm; padding:12mm; margin:0; box-shadow:none; print-color-adjust:exact; -webkit-print-color-adjust:exact; }
+  }
+</style>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/docx@8.5.0/build/index.umd.js"></script>
+</head>
+<body>
+<div class="app">
+  <h1>Success Criteria Slip Maker</h1>
+  <p class="intro">Create small, printable lesson success criteria for students’ notebooks. Add your criteria, mark words to bold or leave blank, preview the page, then print or export.</p>
+  <div class="workspace">
+    <section class="panel">
+      <h2>1. Lesson details</h2>
+      <label for="topic">Topic / heading</label>
+      <input id="topic" type="text" value="Properties of Triangles" placeholder="e.g. Properties of Triangles" />
+      <label for="criteriaInput">Success criteria (one criterion per line)</label>
+      <textarea id="criteriaInput">Classify different types of triangles according to their properties
+Identify and name acute-angled and obtuse-angled triangles</textarea>
+      <div class="hint">Tip: Enter the full sentence without bullet points. Each line becomes a separate success criterion.</div>
+
+      <h2 style="margin-top:20px">2. Format selected words</h2>
+      <div class="mode-row" role="group" aria-label="Word selection mode">
+        <button class="mode-btn active" id="boldMode" type="button">Select words to bold</button>
+        <button class="mode-btn" id="blankMode" type="button">Select words to blank</button>
+      </div>
+      <div class="hint">Choose a mode, then click any word below. You can select several words. Click a selected word again to undo it. Blank words stay together and can wrap only at word boundaries.</div>
+      <div id="tokenEditors" class="criteria-list"></div>
+      <div class="toolbar">
+        <button class="action-btn" id="clearFormatting" type="button">Clear formatting</button>
+        <button class="action-btn" id="resetExample" type="button">Load example</button>
+      </div>
+
+      <h2 style="margin-top:20px">3. Print layout</h2>
+      <div class="settings">
+        <div><label for="columns">Columns</label><select id="columns"><option value="2" selected>2</option><option value="1">1</option><option value="3">3</option></select></div>
+        <div><label for="rows">Rows</label><select id="rows"><option value="5" selected>5</option><option value="4">4</option><option value="6">6</option><option value="8">8</option></select></div>
+        <div><label for="copies">Slips per page</label><input id="copies" type="text" value="10" readonly /></div>
+        <div><label for="fontSize">Body font size</label><select id="fontSize"><option value="11.7" selected>Approx. 12 pt</option><option value="10.5">Approx. 10.5 pt</option><option value="12.5">Approx. 12.5 pt</option><option value="13.5">Approx. 13.5 pt</option></select></div>
+      </div>
+      <div><label for="lineSpacing">Space between criteria</label><select id="lineSpacing"><option value="2">Compact</option><option value="3.5" selected>Normal</option><option value="5">Spacious</option><option value="7">Extra spacious</option></select><div class="hint">Controls the gap after each complete criterion.</div></div>
+      <div><label for="textLineSpacing">Spacing between lines</label><select id="textLineSpacing"><option value="1.25">Compact</option><option value="1.5" selected>Normal</option><option value="1.75">Spacious</option><option value="2">Extra spacious</option></select><div class="hint">Adds vertical writing room between wrapped lines within every criterion.</div></div>
+      <div class="hint">The default is 10 slips per A4 page (2 columns × 5 rows), matching the example. If you add many criteria or use larger text, check the preview before printing.</div>
+      <div class="toolbar">
+        <button class="action-btn primary" id="previewBtn" type="button">Preview</button>
+        <button class="action-btn" id="pdfBtn" type="button">Download PDF</button>
+        <button class="action-btn" id="wordBtn" type="button">Generate Word</button>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="preview-top"><h2>Preview</h2><span class="hint">A4 · Portrait</span></div>
+      <div class="preview-wrap"><div id="printArea" aria-label="Printable success criteria preview"></div></div>
+      <p class="small-note">PDF downloads directly. Word downloads as a genuine editable .docx file with a table layout. Internet access is needed for the export libraries to load.</p>
+    </section>
+  </div>
+</div>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const state = { mode: 'bold', lines: [], marks: [] };
+  const sample = [
+    'Classify different types of triangles according to their properties',
+    'Identify and name acute-angled and obtuse-angled triangles'
+  ];
+
+  function words(line) { return line.match(/\s+|[^\s]+/g) || []; }
+  function syncLines() {
+    state.lines = $('criteriaInput').value.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+    state.marks = state.lines.map((line, i) => {
+      const tokens = words(line);
+      const old = state.marks[i] || [];
+      return tokens.map((t, j) => ({ text:t, bold:!!(old[j] && old[j].text === t && old[j].bold), blank:!!(old[j] && old[j].text === t && old[j].blank) }));
+    });
+    renderEditors(); renderPreview();
+  }
+  function renderEditors() {
+    const host = $('tokenEditors'); host.innerHTML = '';
+    state.lines.forEach((line, i) => {
+      const wrap = document.createElement('div'); wrap.className = 'criterion-editor';
+      const head = document.createElement('div'); head.className = 'criterion-head'; head.innerHTML = `<span>CRITERION ${i+1}</span><span>Click words to format</span>`;
+      const tokens = document.createElement('div'); tokens.className = 'tokens';
+      state.marks[i].forEach((t, j) => {
+        if (/^\s+$/.test(t.text)) return;
+        const b = document.createElement('button'); b.type='button'; b.className='token' + (t.bold?' bold-on':'') + (t.blank?' blank-on':''); b.textContent=t.text;
+        b.title = state.mode === 'bold' ? 'Toggle bold' : 'Toggle blank';
+        b.addEventListener('click', () => { if (state.mode === 'bold') t.bold=!t.bold; else t.blank=!t.blank; renderEditors(); renderPreview(); });
+        tokens.appendChild(b);
+      });
+      wrap.append(head,tokens); host.appendChild(wrap);
+    });
+    if (!state.lines.length) host.innerHTML = '<div class="empty-note">Enter at least one success criterion above.</div>';
+  }
+  function htmlEscape(s) { return s.replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+  function criterionHTML(tokens) {
+    // Consecutive selected words are combined into one continuous, non-breaking blank.
+    let out = '';
+    for (let i = 0; i < tokens.length;) {
+      const t = tokens[i];
+      if (/^\s+$/.test(t.text)) { out += ' '; i++; continue; }
+      if (t.blank) {
+        let phrase = t.text, j = i + 1;
+        while (j < tokens.length) {
+          if (/^\s+$/.test(tokens[j].text) && j + 1 < tokens.length && tokens[j+1].blank) {
+            phrase += ' ' + tokens[j+1].text; j += 2;
+          } else break;
+        }
+        // Render each blanked word separately. This lets the browser wrap
+        // between words instead of moving one long blank to the next line.
+        const blankWords = phrase.split(' ');
+        out += blankWords.map(word => {
+          const width = Math.max(2, word.length * 1.05);
+          return `<span class="blank" style="width:${width}em" aria-label="blank"></span>`;
+        }).join(' ');
+        i = j;
+      } else {
+        const text = htmlEscape(t.text);
+        out += t.bold ? `<strong>${text}</strong>` : text;
+        i++;
+      }
+    }
+    return out;
+  }
+  function slipHTML() {
+    const title = htmlEscape($('topic').value.trim() || 'Success Criteria');
+    const bodySize = $('fontSize').value;
+    const criteria = state.marks.map((tokens, i) => `<p class="criteria">• ${criterionHTML(tokens)}</p>`).join('');
+    return `<div class="slip" style="--body-size:${bodySize}pt;--criteria-gap:${$('lineSpacing').value}mm;--text-line-height:${$('textLineSpacing').value}"><div class="slip-title">${title}</div><div class="i-can">I can:</div>${criteria}</div>`;
+  }
+  function renderPreview() {
+    const area = $('printArea');
+    const cols = Number($('columns').value), rows = Number($('rows').value), count = cols*rows;
+    area.style.gridTemplateColumns = `repeat(${cols}, 1fr)`;
+    area.style.gridTemplateRows = `repeat(${rows}, 1fr)`;
+    area.innerHTML = state.lines.length ? Array.from({length:count}, () => slipHTML()).join('') : '<div class="empty-note">Your printable slips will appear here.</div>';
+    area.querySelectorAll('.criteria').forEach(p => p.style.fontSize = $('fontSize').value + 'pt');
+    $('copies').value = count;
+  }
+  function setMode(mode) {
+    state.mode=mode; $('boldMode').classList.toggle('active',mode==='bold'); $('blankMode').classList.toggle('active',mode==='blank');
+    $('boldMode').setAttribute('aria-pressed',mode==='bold'); $('blankMode').setAttribute('aria-pressed',mode==='blank');
+  }
+  $('boldMode').addEventListener('click',()=>setMode('bold'));
+  $('blankMode').addEventListener('click',()=>setMode('blank'));
+  $('criteriaInput').addEventListener('input',syncLines);
+  ['topic','columns','rows','fontSize','lineSpacing','textLineSpacing'].forEach(id => $(id).addEventListener('input',renderPreview));
+  $('clearFormatting').addEventListener('click',()=>{ state.marks=state.marks.map(a=>a.map(t=>({...t,bold:false,blank:false}))); renderEditors();renderPreview(); });
+  $('resetExample').addEventListener('click',()=>{ $('topic').value='Properties of Triangles'; $('criteriaInput').value=sample.join('\n'); syncLines(); });
+  $('previewBtn').addEventListener('click',renderPreview);
+  $('pdfBtn').addEventListener('click', async () => {
+    if (!state.lines.length) { alert('Please enter at least one success criterion.'); return; }
+    if (!window.html2pdf) { alert('The PDF export library could not load. Please check your internet connection and try again.'); return; }
+    renderPreview();
+    const area = $('printArea');
+    const options = {
+      margin: 0, filename: (($('topic').value.trim() || 'success-criteria').replace(/[^a-z0-9-_]+/gi,'_')) + '.pdf',
+      image: { type: 'jpeg', quality: 0.98 },
+      html2canvas: { scale: 2, useCORS: true, backgroundColor: '#ffffff' },
+      jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
+      pagebreak: { mode: ['css', 'legacy'] }
+    };
+    const old = $('pdfBtn').textContent; $('pdfBtn').disabled = true; $('pdfBtn').textContent = 'Creating PDF…';
+    try { await window.html2pdf().set(options).from(area).save(); }
+    catch (e) { console.error(e); alert('PDF could not be created. Please try again.'); }
+    finally { $('pdfBtn').disabled = false; $('pdfBtn').textContent = old; }
+  });
+
+  async function makeWordDocument() {
+    if (!window.docx) { alert('The Word export library could not load. Please check your internet connection and try again.'); return; }
+    const { Document, Packer, Paragraph, TextRun, Table, TableRow, TableCell, WidthType, BorderStyle, VerticalAlign, AlignmentType } = window.docx;
+    const cols = Number($('columns').value), rows = Number($('rows').value), count = cols * rows;
+    const title = $('topic').value.trim() || 'Success Criteria';
+    const bodySize = Number($('fontSize').value);
+    const gapPt = Number($('lineSpacing').value) * 2.835;
+    const lineSpacingValue = Number($('textLineSpacing').value);
+    const border = { style: BorderStyle.SINGLE, size: 6, color: '111111' };
+    const borders = { top:border, bottom:border, left:border, right:border, insideHorizontal:border, insideVertical:border };
+
+    function criterionRuns(tokens) {
+      const runs = [new TextRun({ text:'• ', size: Math.round(bodySize*2) })];
+      for (let i=0; i<tokens.length;) {
+        const t=tokens[i];
+        if (/^\s+$/.test(t.text)) { runs.push(new TextRun({text:' '})); i++; continue; }
+        if (t.blank) {
+          let phrase=t.text, j=i+1;
+          while(j<tokens.length && /^\s+$/.test(tokens[j].text) && j+1<tokens.length && tokens[j+1].blank) { phrase += ' '+tokens[j+1].text; j+=2; }
+          phrase.split(' ').forEach((word, index) => {
+            if (index) runs.push(new TextRun({ text:' ' }));
+            runs.push(new TextRun({ text: '\u00a0'.repeat(Math.max(3, Math.ceil(word.length*2))), underline: { color:'111111' }, size:Math.round(bodySize*2) }));
+          });
+          i=j;
+        } else { runs.push(new TextRun({text:t.text, bold:t.bold, size:Math.round(bodySize*2)})); i++; }
+      }
+      return runs;
+    }
+    function makeCell() {
+      const children = [
+        new Paragraph({ children:[new TextRun({text:title, bold:true, font:'Comic Sans MS', size:31})], spacing:{after:70}, keepNext:true }),
+        new Paragraph({ children:[new TextRun({text:'I can:', bold:true, size:25})], spacing:{after:170}, keepNext:true })
+      ];
+      state.marks.forEach((tokens, index) => children.push(new Paragraph({
+        children:criterionRuns(tokens),
+        bullet: undefined,
+        spacing:{ after: index===state.marks.length-1 ? 0 : Math.round(gapPt*20), line:Math.round(lineSpacingValue*240) },
+        indent:{left:0}
+      })));
+      return new TableCell({ children, width:{size:100/cols,type:WidthType.PERCENTAGE}, margins:{top:100,bottom:100,left:120,right:120}, verticalAlign:VerticalAlign.TOP });
+    }
+    const tableRows=[];
+    for(let r=0;r<rows;r++) tableRows.push(new TableRow({children:Array.from({length:cols},()=>makeCell()), cantSplit:true}));
+    const table = new Table({ rows:tableRows, width:{size:100,type:WidthType.PERCENTAGE}, columnWidths:Array(cols).fill(9360/cols), borders, layout:'fixed' });
+    const doc = new Document({ sections:[{ properties:{ page:{ size:{width:11906,height:16838}, margin:{top:680,bottom:680,left:680,right:680} } }, children:[table] }] });
+    const blob = await Packer.toBlob(doc);
+    const url=URL.createObjectURL(blob); const a=document.createElement('a'); a.href=url;
+    a.download=(title.replace(/[^a-z0-9-_]+/gi,'_') || 'success-criteria')+'.docx';
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(url),3000);
+  }
+  $('wordBtn').addEventListener('click', async () => {
+    if (!state.lines.length) { alert('Please enter at least one success criterion.'); return; }
+    const btn=$('wordBtn'), old=btn.textContent; btn.disabled=true; btn.textContent='Creating Word…';
+    try { await makeWordDocument(); } catch(e) { console.error(e); alert('The Word document could not be created. Please try again.'); }
+    finally { btn.disabled=false; btn.textContent=old; }
+  });
+  syncLines();
+})();
+</script>
+</body>
+</html>
