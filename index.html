@@ -45,10 +45,20 @@
   .criteria:last-child { margin-bottom:0; }
   .criteria strong { font-weight:800; }
   .blank { display:inline-block; white-space:nowrap; vertical-align:baseline; border-bottom:1.2px solid #111; height:.95em; margin:0 .04em; }
-  /* Continuous blanks are ordinary inline fragments. Em spaces provide wrap
-     opportunities, so the underline uses the remaining room on each line. */
-  .blank-continuous { display:inline; white-space:normal; border-bottom:1.2px solid #111; box-decoration-break:clone; -webkit-box-decoration-break:clone; }
-  .blank-continuous::after { content:""; }
+  /* A continuous blank is built from small inline-block underline segments.
+     Each segment is a legal wrap point, so the current line is filled first
+     and only the remaining underline continues on the next line. */
+  .blank-continuous { display:inline; white-space:normal; }
+  .blank-continuous-unit {
+    display:inline-block;
+    width:.55em;
+    height:.95em;
+    padding:0;
+    margin:0;
+    vertical-align:baseline;
+    border-bottom:1.2px solid #111;
+    white-space:nowrap;
+  }
   .empty-note { color:#777; font-size:12px; text-align:center; padding:28px 12px; }
   .small-note { color:#666; font-size:12px; margin-top:10px; line-height:1.4; }
   @media (max-width:850px) { .workspace { grid-template-columns:1fr; } .preview-wrap { padding:8px; } #printArea { transform-origin:top left; } }
@@ -175,7 +185,11 @@ Identify and name acute-angled and obtuse-angled triangles</textarea>
         if (blankStyle === 'continuous') {
           // Many small, breakable underline segments let the browser use the
           // remaining room on this line before wrapping the rest underneath.
-          const units = Math.max(3, Math.ceil(phrase.length * 1.05));
+          // Match the approximate width of the hidden text: count every
+          // character, including spaces, at about 1.05em each. Each .55em
+          // segment can wrap independently at the end of the available line.
+          const targetWidthEm = phrase.length * 1.05;
+          const units = Math.max(3, Math.ceil(targetWidthEm / 0.55));
           out += `<span class="blank-continuous" aria-label="blank">${'<span class="blank-continuous-unit"></span>'.repeat(units)}</span>`;
         } else {
           out += phrase.split(' ').map(word => {
