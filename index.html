@@ -39,7 +39,7 @@
   .preview-wrap { background:#dfe3e7; border-radius:9px; padding:16px; overflow:auto; }
   #printArea { width:210mm; min-height:297mm; background:white; margin:0 auto; padding:12mm; display:grid; grid-template-columns:1fr 1fr; grid-template-rows:repeat(5, 1fr); gap:0 4mm; box-shadow:0 2px 12px #0002; }
   .slip { border:1px solid #111; padding:2.2mm 2.5mm; min-width:0; overflow:hidden; display:flex; flex-direction:column; }
-  .slip-title { font-family:"Comic Sans MS","Chalkboard SE","Comic Neue",cursive; font-size:15.5pt; font-weight:700; line-height:1.12; margin:0 0 1.2mm; }
+  .slip-title { font-family:var(--heading-font, "Comic Sans MS", "Chalkboard SE", "Comic Neue", cursive); font-size:15.5pt; font-weight:700; line-height:1.12; margin:0 0 1.2mm; }
   .i-can { font-size:12.5pt; font-weight:700; margin:0 0 3mm; }
   .criteria { font-size:11.7pt; line-height:var(--text-line-height,1.5); margin:0 0 var(--criteria-gap,3.5mm); overflow-wrap:normal; }
   .criteria:last-child { margin-bottom:0; }
@@ -92,6 +92,15 @@ Identify and name acute-angled and obtuse-angled triangles</textarea>
 
       <h2 style="margin-top:20px">3. Print layout</h2>
       <div class="settings">
+        <div><label for="headingFont">Heading font style</label><select id="headingFont">
+          <option value="Comic Sans MS, Chalkboard SE, Comic Neue, cursive" selected>Playful (Comic Sans)</option>
+          <option value="Arial, Helvetica, sans-serif">Arial</option>
+          <option value="Georgia, serif">Georgia</option>
+          <option value="'Trebuchet MS', sans-serif">Trebuchet MS</option>
+          <option value="'Times New Roman', serif">Times New Roman</option>
+          <option value="Verdana, sans-serif">Verdana</option>
+          <option value="'Courier New', monospace">Courier New</option>
+        </select></div>
         <div><label for="columns">Columns</label><select id="columns"><option value="2" selected>2</option><option value="1">1</option><option value="3">3</option></select></div>
         <div><label for="rows">Rows</label><select id="rows"><option value="5" selected>5</option><option value="4">4</option><option value="6">6</option><option value="8">8</option></select></div>
         <div><label for="copies">Slips per page</label><input id="copies" type="text" value="10" readonly /></div>
@@ -164,10 +173,10 @@ Identify and name acute-angled and obtuse-angled triangles</textarea>
           phrase += ' ' + tokens[j+1].text; j += 2;
         }
         if (blankStyle === 'continuous') {
-          // Em spaces are break opportunities. Unlike inline-block, this can
-          // occupy the end of the current line and continue on the next line.
+          // Many small, breakable underline segments let the browser use the
+          // remaining room on this line before wrapping the rest underneath.
           const units = Math.max(3, Math.ceil(phrase.length * 1.05));
-          out += `<span class="blank-continuous" aria-label="blank">${'\u2003'.repeat(units)}</span>`;
+          out += `<span class="blank-continuous" aria-label="blank">${'<span class="blank-continuous-unit"></span>'.repeat(units)}</span>`;
         } else {
           out += phrase.split(' ').map(word => {
             const width = Math.max(2, word.length * 1.05);
@@ -187,7 +196,8 @@ Identify and name acute-angled and obtuse-angled triangles</textarea>
     const title = htmlEscape($('topic').value.trim() || 'Success Criteria');
     const bodySize = $('fontSize').value;
     const criteria = state.marks.map((tokens, i) => `<p class="criteria">• ${criterionHTML(tokens)}</p>`).join('');
-    return `<div class="slip" style="--body-size:${bodySize}pt;--criteria-gap:${$('lineSpacing').value}mm;--text-line-height:${$('textLineSpacing').value}"><div class="slip-title">${title}</div><div class="i-can">I can:</div>${criteria}</div>`;
+    const headingFont = $('headingFont').value;
+    return `<div class="slip" style="--body-size:${bodySize}pt;--criteria-gap:${$('lineSpacing').value}mm;--text-line-height:${$('textLineSpacing').value};--heading-font:${headingFont}"><div class="slip-title">${title}</div><div class="i-can">I can:</div>${criteria}</div>`;
   }
   function renderPreview() {
     const area = $('printArea');
@@ -205,7 +215,7 @@ Identify and name acute-angled and obtuse-angled triangles</textarea>
   $('boldMode').addEventListener('click',()=>setMode('bold'));
   $('blankMode').addEventListener('click',()=>setMode('blank'));
   $('criteriaInput').addEventListener('input',syncLines);
-  ['topic','columns','rows','fontSize','lineSpacing','textLineSpacing','blankStyle'].forEach(id => $(id).addEventListener('input',renderPreview));
+  ['topic','columns','rows','fontSize','lineSpacing','textLineSpacing','blankStyle','headingFont'].forEach(id => $(id).addEventListener('input',renderPreview));
   $('clearFormatting').addEventListener('click',()=>{ state.marks=state.marks.map(a=>a.map(t=>({...t,bold:false,blank:false}))); renderEditors();renderPreview(); });
   $('resetExample').addEventListener('click',()=>{ $('topic').value='Properties of Triangles'; $('criteriaInput').value=sample.join('\n'); syncLines(); });
   $('previewBtn').addEventListener('click',renderPreview);
@@ -222,6 +232,7 @@ Identify and name acute-angled and obtuse-angled triangles</textarea>
     const { Document, Packer, Paragraph, TextRun, Table, TableRow, TableCell, WidthType, BorderStyle, VerticalAlign, AlignmentType } = window.docx;
     const cols = Number($('columns').value), rows = Number($('rows').value), count = cols * rows;
     const title = $('topic').value.trim() || 'Success Criteria';
+    const headingFont = $('headingFont').value.split(',')[0].replaceAll("'", '');
     const bodySize = Number($('fontSize').value);
     const gapPt = Number($('lineSpacing').value) * 2.835;
     const lineSpacingValue = Number($('textLineSpacing').value);
@@ -237,7 +248,11 @@ Identify and name acute-angled and obtuse-angled triangles</textarea>
           let phrase=t.text, j=i+1;
           while(j<tokens.length && /^\s+$/.test(tokens[j].text) && j+1<tokens.length && tokens[j+1].blank) { phrase += ' '+tokens[j+1].text; j+=2; }
           if ($('blankStyle').value === 'continuous') {
-            runs.push(new TextRun({ text: '\u2003'.repeat(Math.max(3, Math.ceil(phrase.length * 1.05))), underline: { color:'111111' }, size:Math.round(bodySize*2) }));
+            // Separate underlined en-spaces give Word natural wrap points.
+            const units = Math.max(3, Math.ceil(phrase.length * 1.05));
+            for (let k = 0; k < units; k++) {
+              runs.push(new TextRun({ text: '\u2002', underline: { color:'111111' }, size:Math.round(bodySize*2) }));
+            }
           } else {
             phrase.split(' ').forEach((word, index) => {
               if (index) runs.push(new TextRun({ text:' ' }));
@@ -251,7 +266,7 @@ Identify and name acute-angled and obtuse-angled triangles</textarea>
     }
     function makeCell() {
       const children = [
-        new Paragraph({ children:[new TextRun({text:title, bold:true, font:'Comic Sans MS', size:31})], spacing:{after:70}, keepNext:true }),
+        new Paragraph({ children:[new TextRun({text:title, bold:true, font:headingFont, size:31})], spacing:{after:70}, keepNext:true }),
         new Paragraph({ children:[new TextRun({text:'I can:', bold:true, size:25})], spacing:{after:170}, keepNext:true })
       ];
       state.marks.forEach((tokens, index) => children.push(new Paragraph({
