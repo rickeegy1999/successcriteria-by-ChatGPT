@@ -37,7 +37,7 @@
   .preview-top { display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:12px; }
   .preview-top h2 { margin:0; }
   .preview-wrap { background:#dfe3e7; border-radius:9px; padding:16px; overflow:auto; }
-  #printArea { width:210mm; min-height:297mm; background:white; margin:0 auto; padding:12mm; display:grid; grid-template-columns:1fr 1fr; grid-template-rows:repeat(5, 1fr); gap:0 4mm; box-shadow:0 2px 12px #0002; }
+  #printArea { width:210mm; height:297mm; overflow:hidden; flex:none; background:white; margin:0 auto; padding:12mm; display:grid; grid-template-columns:1fr 1fr; grid-template-rows:repeat(5, 1fr); gap:0 4mm; box-shadow:0 2px 12px #0002; }
   .slip { border:1px solid #111; padding:2.2mm 2.5mm; min-width:0; overflow:hidden; display:flex; flex-direction:column; }
   .slip-title { font-family:var(--heading-font, "Comic Sans MS", "Chalkboard SE", "Comic Neue", cursive); font-size:15.5pt; font-weight:700; line-height:1.12; margin:0 0 1.2mm; }
   .i-can { font-size:12.5pt; font-weight:700; margin:0 0 3mm; }
@@ -72,6 +72,7 @@
     .slip { break-inside:avoid; page-break-inside:avoid; }
   }
 </style>
+<script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/docx@8.5.0/build/index.umd.js"></script>
 </head>
 <body>
@@ -122,7 +123,7 @@ Identify and name acute-angled and obtuse-angled triangles</textarea>
       <div class="hint">The default is 10 slips per A4 page (2 columns × 5 rows), matching the example. If you add many criteria or use larger text, check the preview before printing.</div>
       <div class="toolbar">
         <button class="action-btn primary" id="previewBtn" type="button">Preview</button>
-        <button class="action-btn" id="pdfBtn" type="button">Print / Save as PDF</button>
+        <button class="action-btn" id="pdfBtn" type="button">Save PDF</button>
         <button class="action-btn" id="wordBtn" type="button">Generate Word</button>
       </div>
     </section>
@@ -130,7 +131,8 @@ Identify and name acute-angled and obtuse-angled triangles</textarea>
     <section class="panel">
       <div class="preview-top"><h2>Preview</h2><span class="hint">A4 · Portrait</span></div>
       <div class="preview-wrap"><div id="printArea" aria-label="Printable success criteria preview"></div></div>
-      <p class="small-note">On iPad, tap Print / Save as PDF, then use the iOS print preview to open the PDF and Share or Save to Files. Word export creates an editable .docx file. Internet access is needed for the Word export library.</p>
+      <p class="small-note">Save PDF creates the file exactly as previewed. On iPad, choose “Save to Files” in the share sheet. Internet access is needed to load the PDF and Word tools.</p>
+      <button class="action-btn primary" id="saveReady" type="button" hidden>Tap to save the file</button>
     </section>
   </div>
 </div>
@@ -217,7 +219,7 @@ Identify and name acute-angled and obtuse-angled triangles</textarea>
     const area = $('printArea');
     const cols = Number($('columns').value), rows = Number($('rows').value), count = cols*rows;
     area.style.gridTemplateColumns = `repeat(${cols}, 1fr)`;
-    area.style.gridTemplateRows = `repeat(${rows}, 1fr)`;
+    area.style.gridTemplateRows = `repeat(${rows}, minmax(0, 1fr))`;
     area.innerHTML = state.lines.length ? Array.from({length:count}, () => slipHTML()).join('') : '<div class="empty-note">Your printable slips will appear here.</div>';
     area.querySelectorAll('.criteria').forEach(p => p.style.fontSize = $('fontSize').value + 'pt');
     $('copies').value = count;
@@ -233,12 +235,83 @@ Identify and name acute-angled and obtuse-angled triangles</textarea>
   $('clearFormatting').addEventListener('click',()=>{ state.marks=state.marks.map(a=>a.map(t=>({...t,bold:false,blank:false}))); renderEditors();renderPreview(); });
   $('resetExample').addEventListener('click',()=>{ $('topic').value='Properties of Triangles'; $('criteriaInput').value=sample.join('\n'); syncLines(); });
   $('previewBtn').addEventListener('click',renderPreview);
+  // iPad (including Home Screen apps) saves through the share sheet; computers download.
+  async function saveFile(blob, name) {
+    const file = new File([blob], name, { type: blob.type });
+    const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    $('saveReady').hidden = true;
+    if (isIOS && navigator.canShare && navigator.canShare({ files:[file] })) {
+      try { await navigator.share({ files:[file] }); }
+      catch (e) {
+        if (e.name === 'AbortError') return; // share sheet closed
+        // iOS wants a fresh tap if creating the file took too long
+        $('saveReady').hidden = false;
+        $('saveReady').onclick = () => saveFile(blob, name);
+        $('saveReady').scrollIntoView({ block:'center' });
+      }
+      return;
+    }
+    const url = URL.createObjectURL(blob), a = document.createElement('a');
+    a.href = url; a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  }
+  function fileName(ext) {
+    return (($('topic').value.trim() || 'success-criteria').replace(/[^a-z0-9-_]+/gi, '_')) + '.' + ext;
+  }
+
+  // Redraws the preview onto a high-resolution canvas, using the positions the browser has already laid out.
+  function drawPreview() {
+    const area = $('printArea'), page = area.getBoundingClientRect(), scale = 3;
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(page.width * scale); canvas.height = Math.round(page.height * scale);
+    const ctx = canvas.getContext('2d');
+    ctx.scale(scale, scale);
+    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, page.width, page.height);
+    area.querySelectorAll('.slip').forEach(slip => {
+      const box = slip.getBoundingClientRect(), x = box.left - page.left, y = box.top - page.top;
+      ctx.save();
+      ctx.beginPath(); ctx.rect(x, y, box.width, box.height); ctx.clip();
+      ctx.strokeStyle = '#111'; ctx.lineWidth = 1;
+      ctx.strokeRect(x + .5, y + .5, box.width - 1, box.height - 1);
+      ctx.fillStyle = '#171717'; ctx.textBaseline = 'alphabetic';
+      const walker = document.createTreeWalker(slip, NodeFilter.SHOW_TEXT), range = document.createRange();
+      const draw = (node, from, to) => {
+        range.setStart(node, from); range.setEnd(node, to);
+        const r = Array.from(range.getClientRects()).find(q => q.width > 0);
+        if (!r) return;
+        const text = node.data.slice(from, to), m = ctx.measureText(text);
+        const up = m.fontBoundingBoxAscent, down = m.fontBoundingBoxDescent;
+        const baseline = up ? r.top + (r.height - up - down) / 2 + up : r.top + r.height * .8;
+        ctx.fillText(text, r.left - page.left, baseline - page.top);
+      };
+      for (let node; (node = walker.nextNode());) {
+        const cs = getComputedStyle(node.parentElement);
+        ctx.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+        for (const match of node.data.matchAll(/\S+/g)) {
+          const from = match.index, to = from + match[0].length;
+          range.setStart(node, from); range.setEnd(node, to);
+          if (range.getClientRects().length < 2) draw(node, from, to);
+          else for (let i = from; i < to; i++) draw(node, i, i + 1); // word wraps at a hyphen
+        }
+      }
+      slip.querySelectorAll('.blank, .blank-continuous-unit').forEach(el => {
+        const r = el.getBoundingClientRect();
+        ctx.fillRect(r.left - page.left, r.bottom - page.top - 1.2, r.width + .3, 1.2);
+      });
+      ctx.restore();
+    });
+    return canvas;
+  }
   $('pdfBtn').addEventListener('click', () => {
     if (!state.lines.length) { alert('Please enter at least one success criterion.'); return; }
+    if (!window.jspdf) { alert('The PDF tool could not load. Please check your internet connection and reopen the app.'); return; }
     renderPreview();
-    // Use the browser's native print engine instead of html2pdf's canvas
-    // screenshot. This avoids canvas clipping and works with iPadOS printing.
-    window.print();
+    try {
+      const pdf = new window.jspdf.jsPDF({ unit:'mm', format:'a4', compress:true });
+      pdf.addImage(drawPreview().toDataURL('image/jpeg', .95), 'JPEG', 0, 0, 210, 297);
+      saveFile(pdf.output('blob'), fileName('pdf'));
+    } catch (e) { console.error(e); alert('The PDF could not be created. Please try again.'); }
   });
 
   async function makeWordDocument() {
@@ -296,9 +369,7 @@ Identify and name acute-angled and obtuse-angled triangles</textarea>
     const table = new Table({ rows:tableRows, width:{size:100,type:WidthType.PERCENTAGE}, columnWidths:Array(cols).fill(9360/cols), borders, layout:'fixed' });
     const doc = new Document({ sections:[{ properties:{ page:{ size:{width:11906,height:16838}, margin:{top:680,bottom:680,left:680,right:680} } }, children:[table] }] });
     const blob = await Packer.toBlob(doc);
-    const url=URL.createObjectURL(blob); const a=document.createElement('a'); a.href=url;
-    a.download=(title.replace(/[^a-z0-9-_]+/gi,'_') || 'success-criteria')+'.docx';
-    document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(url),3000);
+    await saveFile(blob, fileName('docx'));
   }
   $('wordBtn').addEventListener('click', async () => {
     if (!state.lines.length) { alert('Please enter at least one success criterion.'); return; }
